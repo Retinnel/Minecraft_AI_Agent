@@ -96,7 +96,9 @@ class WorldStoreTests(WorldStateCase):
         self.assertTrue(second["world"]["new"])
         self.assertEqual(second["history"], [])
         self.assertEqual(second["plan"], {})
-        self.assertEqual(second["assistant_mode"], "creative")
+        # Новый мир наследует режим прежнего; история и план у него свои.
+        self.assertEqual(second["assistant_mode"], "survival")
+        sessions.shared().set_mode("creative")
         worlds.record_exchange("привет", {"response": "Привет!", "outcome": "none"})
 
         first = worlds.enter("sp:Первый", "Первый")
@@ -207,6 +209,18 @@ class WorldChatTests(WorldStateCase):
         self.assertEqual(state["history"][1]["text"], answer.response)
         self.assertEqual(state["plan"]["tree"], answer.plan_tree)
         self.assertIn("как получить «Каменная кирка»", sessions.shared().summary())
+
+    async def test_new_world_keeps_the_mode_of_the_previous_one(self):
+        worlds.enter("sp:Первый", "Первый")
+        await self.chat("режим выживания", {})
+        self.assertEqual(worlds.enter("sp:Второй", "Второй")["assistant_mode"], "survival")
+
+    async def test_saved_world_keeps_its_own_mode(self):
+        worlds.enter("sp:Творческий", "Творческий")
+        await self.chat("режим творческий", {})
+        worlds.enter("sp:Выживание", "Выживание")
+        await self.chat("режим выживания", {})
+        self.assertEqual(worlds.enter("sp:Творческий", "Творческий")["assistant_mode"], "creative")
 
     async def test_mode_set_by_a_phrase_is_remembered(self):
         worlds.enter("sp:Тест", "Тест")

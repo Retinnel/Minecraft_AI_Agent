@@ -222,7 +222,15 @@ def _load(directory: Path) -> None:
     from orchestrator import session as sessions
 
     stored = _read(directory / "session.json", {})
-    sessions.replace(sessions.Session.from_dict(stored.get("session") or {}))
+    # Новый мир берёт режим прежнего, а не творческий по умолчанию (замечание студента
+    # 2026-11-26): каждый новый мир в игре начинался в творческом режиме ассистента, и
+    # после «режим выживания» в одном мире следующий снова выдавал предметы. У мира с
+    # сохранённой сессией режим свой.
+    previous_mode = sessions.shared().mode
+    restored = sessions.Session.from_dict(stored.get("session") or {})
+    if not isinstance(stored.get("session"), dict):
+        restored.set_mode(previous_mode)
+    sessions.replace(restored)
     _last_plan = stored.get("plan") if isinstance(stored.get("plan"), dict) else {}
 
     _dialogue = []
