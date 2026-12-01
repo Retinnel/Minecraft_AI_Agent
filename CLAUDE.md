@@ -86,6 +86,8 @@
 - [eval/README.md](eval/README.md) — оценочный контур, метрики, принятая политика поведения.
 - [docs/delta-from-previous.md](docs/delta-from-previous.md) — отличие от 6-го семестра,
   материал для обоснования темы и введения записки.
+- [docs/defense.md](docs/defense.md) — план на десять дней до защиты, слайды доклада,
+  как отвечать на вопросы.
 - [docs/demo.md](docs/demo.md) — сценарий защиты: пять минут демонстрации по
   хронометражу и заготовки к вопросам.
 - [docs/oprocentovka-2.md](docs/oprocentovka-2.md) — план второй опроцентовки: что
