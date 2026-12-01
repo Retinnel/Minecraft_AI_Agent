@@ -56,6 +56,10 @@
   #screen-state.warn { color: #ffcf5c; }
   form button.mic { background: rgba(255, 255, 255, .06); color: var(--text); border: 1px solid var(--line); }
   form button.mic.rec { background: #ff6b6b; color: #fff; border-color: #ff6b6b; }
+  form button.mic.live { border-color: #4be3a8; color: #4be3a8; }
+  form button.mic.live.rec { background: #4be3a8; color: #06131c; }
+  #listen { display: none; padding: 5px 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  #listen.on { display: block; }
   .hint { color: var(--muted); font-size: 12.5px; align-self: center; text-align: center; padding: 12px; }
 </style>
 </head>
@@ -84,8 +88,10 @@
 </div>
 <div id="log"><div class="hint">Назови игру вверху и спроси: «как сделать кошмарную кирку», «что выпадает из
   слизня», «как победить босса». У каждой игры свой разговор; на чат в Minecraft окно не влияет.</div></div>
+<div id="listen"></div>
 <form id="form">
   <input id="text" placeholder="вопрос об игре" autocomplete="off" autofocus>
+  <button id="live" class="mic" type="button" title="Слушать постоянно: вопрос начинай со слова «ассистент»">🎧</button>
   <button id="mic" class="mic" type="button" title="Голос: нажми, скажи, нажми ещё раз">🎤</button>
   <button id="send">→</button>
 </form>
@@ -226,7 +232,8 @@ async function ask(text) {
   } catch (e) { wait.textContent = "Сервер не ответил: " + e; }
   node("send").disabled = false;
   node("log").scrollTop = node("log").scrollHeight;
-  node("text").focus();
+  if (!live) node("text").focus();
+  return wait.childNodes[0] ? wait.childNodes[0].textContent : "";
 }
 
 // --- экран игры: наблюдатель сервера снимает выбранное окно (api/vision.py) ---
@@ -366,6 +373,107 @@ async function stopRecording() {
 }
 
 node("mic").onclick = () => (recorder ? stopRecording() : startRecording());
+
+// --- постоянное прослушивание: вопрос голосом, не переключаясь из игры ---
+// Микрофон слушается всё время, но на сервер уходит только отрезок с речью, а вопросом
+// становится только фраза, начатая с обращения («ассистент, что это за предмет?»). К вопросу
+// прикладывается экран игры — она остаётся на переднем плане, кадр свежий. Ответ звучит
+// голосом: в окно смотреть не нужно.
+const LIVE = { frame: 4096, startFrames: 2, silenceMs: 900, minMs: 500, maxMs: 15000, prerollFrames: 4 };
+let live = null;
+
+function listenNote(text) {
+  node("listen").textContent = text;
+  node("listen").className = text ? "on" : "";
+}
+
+function speak(text) {
+  if (!("speechSynthesis" in window) || !text) return Promise.resolve();
+  return new Promise((done) => {
+    const phrase = new SpeechSynthesisUtterance(text);
+    phrase.lang = "ru-RU";
+    phrase.rate = 1.1;
+    phrase.onend = phrase.onerror = () => done();
+    speechSynthesis.cancel();
+    speechSynthesis.speak(phrase);
+  });
+}
+
+async function sendSegment(chunks, rate) {
+  live.busy = true;
+  node("live").classList.add("rec");
+  try {
+    const resp = await fetch("/api/voice/transcribe?wake=&game=" + encodeURIComponent(node("game").value), {
+      method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(chunks, rate)
+    });
+    const d = await resp.json();
+    if (resp.ok && d.command !== null && d.command !== undefined) {
+      if (!d.command) { listenNote("слушаю — задай вопрос"); await speak("Слушаю"); }
+      else {
+        listenNote("вопрос: " + d.command);
+        const answer = await ask(d.command);
+        // Пока звучит ответ, микрофон не слушается: иначе ассистент услышит сам себя.
+        if (live) { live.muted = true; await speak(answer); live.muted = false; }
+      }
+    }
+  } catch (e) { listenNote("сервер не ответил"); }
+  node("live").classList.remove("rec");
+  if (live) { live.busy = false; listenNote("слушаю: начни со слова «ассистент»"); }
+}
+
+async function startLive() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { add("bot", "Микрофон недоступен: " + (e.name || e)); return; }
+  const context = new (window.AudioContext || window.webkitAudioContext)();
+  const source = context.createMediaStreamSource(stream);
+  const tap = context.createScriptProcessor(LIVE.frame, 1, 1);
+  const frameMs = LIVE.frame / context.sampleRate * 1000;
+  live = { stream, context, source, tap, noise: 0.01, loud: 0, quietMs: 0, speech: null, recent: [], busy: false, muted: false };
+  tap.onaudioprocess = (event) => {
+    if (!live || live.busy || live.muted) return;
+    const data = new Float32Array(event.inputBuffer.getChannelData(0));
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const level = Math.sqrt(sum / data.length);
+    // Порог речи — от уровня фона: в игре шумно, в тишине порог ниже.
+    const threshold = Math.max(0.015, live.noise * 3);
+    const voiced = level > threshold;
+    if (!live.speech) {
+      if (!voiced) live.noise = live.noise * 0.95 + level * 0.05;
+      live.recent.push(data);
+      if (live.recent.length > LIVE.prerollFrames) live.recent.shift();
+      live.loud = voiced ? live.loud + 1 : 0;
+      if (live.loud >= LIVE.startFrames) { live.speech = live.recent.slice(); live.recent = []; live.quietMs = 0; }
+      return;
+    }
+    live.speech.push(data);
+    live.quietMs = voiced ? 0 : live.quietMs + frameMs;
+    const lengthMs = live.speech.length * frameMs;
+    if (live.quietMs >= LIVE.silenceMs || lengthMs >= LIVE.maxMs) {
+      const chunks = live.speech;
+      live.speech = null; live.loud = 0;
+      if (lengthMs - live.quietMs >= LIVE.minMs) sendSegment(chunks, context.sampleRate);
+    }
+  };
+  source.connect(tap);
+  tap.connect(context.destination);
+  node("live").classList.add("live");
+  listenNote("слушаю: начни со слова «ассистент»");
+}
+
+function stopLive() {
+  if (!live) return;
+  live.source.disconnect(); live.tap.disconnect();
+  live.stream.getTracks().forEach((track) => track.stop());
+  live.context.close();
+  live = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  node("live").classList.remove("live", "rec");
+  listenNote("");
+}
+
+node("live").onclick = () => (live ? stopLive() : startLive());
 
 node("form").onsubmit = (event) => {
   event.preventDefault();

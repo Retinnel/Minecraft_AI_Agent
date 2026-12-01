@@ -119,10 +119,22 @@ def _vocabulary(game: Optional[str] = None) -> Optional[Any]:
 
 
 @router.post("/transcribe")
-async def transcribe_audio(request: Request, game: Optional[str] = None):
-    """Тело запроса — WAV как есть (`audio/wav`): моду так проще, чем собирать форму."""
+async def transcribe_audio(request: Request, game: Optional[str] = None,
+                           wake: Optional[str] = None):
+    """Тело запроса — WAV как есть (`audio/wav`): моду так проще, чем собирать форму.
+
+    wake — режим постоянного прослушивания: в ответе появляется `command` — вопрос без
+    обращения либо null, если фраза обращена не к ассистенту (тогда её текст не возвращается
+    вовсе: чужой разговор серверу не нужен и в журнал не попадает)."""
     audio = await request.body()
     try:
-        return await asyncio.to_thread(transcribe, audio, None, _vocabulary(game))
+        result = await asyncio.to_thread(transcribe, audio, None, _vocabulary(game))
+        if wake is not None:
+            from resolver.speech import addressed
+            command = addressed(result["heard"], wake or None)
+            if command is None:
+                return {"command": None, "seconds": result["seconds"]}
+            result["command"] = addressed(result["text"], wake or None) or command
+        return result
     except SpeechError as error:
         return JSONResponse(status_code=error.status, content={"detail": str(error)})

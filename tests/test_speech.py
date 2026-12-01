@@ -117,3 +117,41 @@ class RepairTests(unittest.TestCase):
             result = speech.transcribe(_wav(1.0), post=lambda audio, key: {"text": "сделайверстак"},
                                        vocabulary=self.vocabulary)
         self.assertEqual((result["text"], result["heard"]), ("сделай верстак", "сделайверстак"))
+
+
+class WakeWordTests(unittest.TestCase):
+    """Постоянное прослушивание: вопросом считается только фраза, начатая с обращения."""
+
+    def test_question_after_the_wake_word(self):
+        from resolver.speech import addressed
+        self.assertEqual(addressed("Ассистент, что это за предмет?"), "что это за предмет?")
+        self.assertEqual(addressed("асистент что у меня в руке"), "что у меня в руке")
+        self.assertEqual(addressed("ассистэнт. Куда ставить бур"), "Куда ставить бур")
+        self.assertEqual(addressed("ассистент"), "")
+
+    def test_other_talk_is_not_a_question(self):
+        from resolver.speech import addressed
+        for text in ("граната! назад", "давай зайдём слева там ассистент какой-то", "", None):
+            self.assertIsNone(addressed(text))
+
+    def test_companion_keeps_its_own_address(self):
+        # «Помощник» — обращение к боту в игре, его нельзя съедать как обращение к ассистенту.
+        from resolver.speech import addressed
+        self.assertIsNone(addressed("помощник, принеси печь"))
+        self.assertEqual(addressed("ассистент, пусть помощник принесёт печь"),
+                         "пусть помощник принесёт печь")
+
+    def test_endpoint_returns_no_text_for_unaddressed_speech(self):
+        import asyncio
+        from unittest.mock import AsyncMock, MagicMock
+
+        def run(heard):
+            request = MagicMock()
+            request.body = AsyncMock(return_value=_wav(1.0))
+            with patch.object(speech, "transcribe", return_value={"text": heard, "heard": heard,
+                                                                  "seconds": 1.0, "engine": "s"}), \
+                    patch.object(speech, "_vocabulary", return_value=None):
+                return asyncio.run(speech.transcribe_audio(request, game="Factorio", wake=""))
+
+        self.assertEqual(run("ну и куда он пошёл"), {"command": None, "seconds": 1.0})
+        self.assertEqual(run("ассистент, что это")["command"], "что это")

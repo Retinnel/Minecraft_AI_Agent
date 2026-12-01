@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from typing import Collection, List, Optional
 
 from resolver.text import stem
@@ -66,6 +67,31 @@ def split_glued(word: str, vocabulary: Collection[str]) -> Optional[List[str]]:
                 best[end] = head + [piece]
     found = best[size]
     return found if found and len(found) >= 2 else None
+
+
+# Обращение к ассистенту в режиме постоянного прослушивания. Распознавание слышит всё:
+# игру, соседей, разговор в голосовом чате. Вопросом считается только фраза, начатая с
+# обращения, — остальное отбрасывается, не доходя до модели.
+WAKE_WORDS = ("ассистент", "асистент", "assistant")
+WAKE_SIMILAR = 0.75
+# Обращение ищется в начале фразы: «слушай, ассистент, что это» — да, слово в середине
+# чужого разговора — нет.
+WAKE_WINDOW = 3
+
+
+def addressed(text: str, wake: Optional[str] = None) -> Optional[str]:
+    """Вопрос без обращения, если фраза обращена к ассистенту; иначе None.
+
+    Сверка нечёткая: распознавание пишет «асистент», «ассистэнт», «ассистента».
+    Одно обращение без вопроса даёт пустую строку — «слушаю»."""
+    wanted = tuple(word.lower() for word in ((wake,) if wake else WAKE_WORDS) if word)
+    tokens = list(WORD.finditer(text or ""))
+    for token in tokens[:WAKE_WINDOW]:
+        word = token.group(0).lower().replace("ё", "е")
+        if any(SequenceMatcher(None, word[:len(known) + 1], known).ratio() >= WAKE_SIMILAR
+               for known in wanted):
+            return (text[token.end():]).lstrip(" ,.!?:;—-").strip()
+    return None
 
 
 def repair(text: str, vocabulary: Collection[str]) -> str:
