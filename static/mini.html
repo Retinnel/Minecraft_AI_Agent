@@ -387,8 +387,27 @@ function listenNote(text) {
   node("listen").className = text ? "on" : "";
 }
 
-function speak(text) {
-  if (!("speechSynthesis" in window) || !text) return Promise.resolve();
+// Ответ читает голос ассистента (сервер синтеза, api/voice.py), если он запущен; иначе —
+// синтезатор браузера. Проверка — раз в полминуты: синтез поднимают и гасят отдельно.
+let serverVoice = { ready: false, checked: 0 };
+let playing = null;
+
+async function voiceReady() {
+  if (Date.now() - serverVoice.checked > 30000) {
+    serverVoice.checked = Date.now();
+    try { serverVoice.ready = !!(await (await fetch("/api/voice/status")).json()).available; }
+    catch (e) { serverVoice.ready = false; }
+  }
+  return serverVoice.ready;
+}
+
+function stopSpeaking() {
+  if (playing) { playing.pause(); playing = null; }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function browserSpeak(text) {
+  if (!("speechSynthesis" in window)) return Promise.resolve();
   return new Promise((done) => {
     const phrase = new SpeechSynthesisUtterance(text);
     phrase.lang = "ru-RU";
@@ -399,14 +418,44 @@ function speak(text) {
   });
 }
 
+async function speak(text) {
+  if (!text) return;
+  stopSpeaking();
+  if (await voiceReady()) {
+    try {
+      const resp = await fetch("/api/voice/speak", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, voice: "assistant" })
+      });
+      if (resp.ok) {
+        const url = URL.createObjectURL(await resp.blob());
+        await new Promise((done) => {
+          playing = new Audio(url);
+          playing.onended = playing.onerror = () => { URL.revokeObjectURL(url); playing = null; done(); };
+          playing.onpause = () => done();
+          playing.play().catch(() => done());
+        });
+        return;
+      }
+      serverVoice.ready = false;       // синтез не ответил — дальше голосом браузера
+    } catch (e) { serverVoice.ready = false; }
+  }
+  await browserSpeak(text);
+}
+
 async function sendSegment(chunks, rate) {
   live.busy = true;
   node("live").classList.add("rec");
   try {
-    const resp = await fetch("/api/voice/transcribe?wake=&game=" + encodeURIComponent(node("game").value), {
+    // По клавише вопрос уже адресован ассистенту: слово «ассистент» не требуется.
+    const forced = live.force;
+    live.force = false;
+    const resp = await fetch("/api/voice/transcribe?" + (forced ? "" : "wake=&") + "game=" +
+      encodeURIComponent(node("game").value), {
       method: "POST", headers: { "Content-Type": "audio/wav" }, body: toWav(chunks, rate)
     });
     const d = await resp.json();
+    if (forced) d.command = resp.ok ? (d.text || null) : null;
     if (resp.ok && d.command !== null && d.command !== undefined) {
       if (!d.command) { listenNote("слушаю — задай вопрос"); await speak("Слушаю"); }
       else {
@@ -418,7 +467,51 @@ async function sendSegment(chunks, rate) {
     }
   } catch (e) { listenNote("сервер не ответил"); }
   node("live").classList.remove("rec");
+  if (live && live.oneShot) { stopLive(); return; }
   if (live) { live.busy = false; listenNote("слушаю: начни со слова «ассистент»"); }
+}
+
+// --- глобальная клавиша «говорю» (её ловит desktop/window.py и вызывает hotkeyTalk) ---
+let hotkeyLabel = "";
+
+function hotkeyNote(text) {
+  hotkeyLabel = text;
+  node("text").placeholder = "вопрос об игре · " + text;
+}
+
+function beep(frequency) {
+  try {
+    const context = new (window.AudioContext || window.webkitAudioContext)();
+    const tone = context.createOscillator();
+    const gain = context.createGain();
+    tone.frequency.value = frequency;
+    gain.gain.value = 0.08;
+    tone.connect(gain); gain.connect(context.destination);
+    tone.start();
+    setTimeout(() => { tone.stop(); context.close(); }, 110);
+  } catch (e) {}
+}
+
+async function hotkeyTalk() {
+  // Повторное нажатие во время ответа обрывает озвучку: игрок хочет спросить снова.
+  stopSpeaking();
+  if (live && live.busy) return;
+  const wasLive = !!live;
+  if (!live) await startLive();
+  if (!live) return;
+  live.force = true;
+  live.oneShot = !wasLive;
+  live.muted = false;
+  beep(880);
+  listenNote("говори — запись закончится сама");
+  // Нажал и передумал: без речи запись снимается, чтобы микрофон не оставался открытым.
+  clearTimeout(live.giveUp);
+  live.giveUp = setTimeout(() => {
+    if (!live || live.busy || live.speech) return;
+    live.force = false;
+    beep(440);
+    if (live.oneShot) stopLive(); else listenNote("слушаю: начни со слова «ассистент»");
+  }, 7000);
 }
 
 async function startLive() {
@@ -468,7 +561,7 @@ function stopLive() {
   live.stream.getTracks().forEach((track) => track.stop());
   live.context.close();
   live = null;
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  stopSpeaking();
   node("live").classList.remove("live", "rec");
   listenNote("");
 }

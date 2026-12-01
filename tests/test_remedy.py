@@ -163,23 +163,33 @@ class HelperDialogueTests(unittest.TestCase):
             return self.proposal
 
     def test_answer_outside_the_shown_options_keeps_action_count_and_executor(self):
-        pipeline = Pipeline(self.Extractor("execute_plan", "бревно", 5))
-        asked = pipeline.handle("Помощник, добудь мне 5 брёвен", mode="survival", inventory={},
+        # Кровати — не группа взаимозаменяемых: вопрос о цвете остаётся, показаны пять из
+        # шестнадцати, а игрок называет шестую.
+        pipeline = Pipeline(self.Extractor("execute_plan", "кровать", 2))
+        asked = pipeline.handle("Помощник, сделай мне 2 кровати", mode="survival", inventory={},
                                 autopilot=self.AUTOPILOT)
         self.assertEqual(asked.outcome, "clarify")
-        self.assertNotIn("Еловое бревно", [option.label for option in asked.options])
-        answered = pipeline.handle("Еловых брёвен", mode="survival", inventory={},
+        self.assertNotIn("Красная кровать", [option.label for option in asked.options])
+        answered = pipeline.handle("красную", mode="survival", inventory={},
                                    pending=asked, autopilot=self.AUTOPILOT)
-        self.assertEqual(answered.target, "minecraft:spruce_log")
+        self.assertEqual(answered.target, "minecraft:red_bed")
         self.assertEqual(answered.action, "execute_plan")
-        self.assertEqual(answered.count, 5)
+        self.assertEqual(answered.count, 2)
         self.assertEqual(answered.stages["executor"], "companion")
         self.assertNotIn("одиночной игре", answered.reason or "")
 
+    def test_logs_for_the_helper_need_no_question_at_all(self):
+        pipeline = Pipeline(self.Extractor("execute_plan", "бревно", 5))
+        turn = pipeline.handle("Помощник, добудь мне 5 брёвен", mode="survival", inventory={},
+                               autopilot=self.AUTOPILOT)
+        self.assertEqual((turn.action, turn.count, turn.label), ("execute_plan", 5, "Любое бревно"))
+        self.assertNotEqual(turn.outcome, "clarify")
+
     def test_unrelated_answer_is_a_new_request(self):
         pipeline = Pipeline(self.Extractor("execute_plan", "бревно", 5))
-        asked = pipeline.handle("Помощник, добудь мне 5 брёвен", mode="survival", inventory={},
-                                autopilot=self.AUTOPILOT)
+        asked = Pipeline(self.Extractor("execute_plan", "кровать", 2)).handle(
+            "Помощник, сделай мне 2 кровати", mode="survival", inventory={},
+            autopilot=self.AUTOPILOT)
         other = Pipeline(self.Extractor("plan_goal", "печь")).handle(
             "как сделать печь", mode="survival", inventory={}, pending=asked,
             autopilot=self.AUTOPILOT)

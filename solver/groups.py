@@ -36,6 +36,12 @@ def label(group: str) -> Optional[str]:
     return _layer()["labels"].get(group)
 
 
+def named() -> List[str]:
+    """Группы-теги, названные в слое, от узких к широким: «любое бревно» раньше, чем
+    более общая группа с теми же предметами."""
+    return [group for group in _layer()["labels"] if "," not in group]
+
+
 def members(group: str, kb: KnowledgeBase) -> List[str]:
     """Предметы группы: состав тега из онтологии либо перечисленные в ключе варианты."""
     if "," in group or group.startswith("minecraft:"):

@@ -301,3 +301,53 @@ class DialogStoreTests(unittest.TestCase):
         for bad in ("../secrets", "", "A" * 12, "abc"):
             self.assertIsNone(window.load_dialog(bad))
             self.assertFalse(window.delete_dialog(bad))
+
+
+class HotkeyTests(unittest.TestCase):
+    """Глобальная клавиша «говорю»: разбор записи клавиши."""
+
+    def test_keys_and_modifiers(self):
+        from desktop.window import parse_hotkey
+        self.assertEqual(parse_hotkey("F8"), (0, 0x77))
+        self.assertEqual(parse_hotkey("ctrl+alt+a"), (0x0002 | 0x0001, ord("A")))
+        self.assertEqual(parse_hotkey(" Shift + F12 "), (0x0004, 0x7B))
+        self.assertEqual(parse_hotkey("alt+space"), (0x0001, 0x20))
+
+    def test_nonsense_is_rejected(self):
+        from desktop.window import parse_hotkey
+        for text in ("", "ctrl+", "hyper+a", "f25", "ctrl+ё", "ab"):
+            self.assertIsNone(parse_hotkey(text), text)
+
+    def test_page_has_the_hotkey_entry_points(self):
+        from pathlib import Path
+        page = (Path(__file__).resolve().parent.parent / "static" / "mini.html").read_text(encoding="utf-8")
+        for name in ("async function hotkeyTalk()", "function hotkeyNote(text)"):
+            self.assertIn(name, page)
+
+
+class GroupTargetTests(unittest.TestCase):
+    """Родовое слово в просьбе о плане или исполнении — группа, а не вопрос о породе."""
+
+    def test_plan_names_the_group_without_asking(self):
+        turn = Pipeline(Extractor("plan_goal", "бревно")).handle("как добыть брёвна",
+                                                                 mode="survival", inventory={})
+        self.assertEqual(turn.outcome, "act")
+        self.assertEqual(turn.label, "Любое бревно")
+        self.assertIn("Любое бревно", turn.plan_tree)
+        self.assertTrue(turn.plan_summary.startswith("Любое бревно"))
+        self.assertIn("подходит любой", turn.explanation[0])
+
+    def test_owned_member_of_the_group_is_taken_first(self):
+        turn = Pipeline(Extractor("plan_goal", "доски")).handle(
+            "как получить доски", mode="survival", inventory={"minecraft:spruce_planks": 6})
+        self.assertEqual(turn.target, "minecraft:spruce_planks")
+        self.assertIn("уже есть", turn.plan_summary)
+
+    def test_giving_still_asks_which_one(self):
+        turn = Pipeline(Extractor("give_item", "бревно")).handle("дай бревно", mode="creative")
+        self.assertEqual(turn.outcome, "clarify")
+
+    def test_tools_are_not_a_group(self):
+        turn = Pipeline(Extractor("plan_goal", "кирка")).handle("как сделать кирку",
+                                                                mode="survival", inventory={})
+        self.assertEqual(turn.outcome, "clarify")

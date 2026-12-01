@@ -126,6 +126,12 @@ def _inline(label: str) -> str:
 def render_summary(plan: Plan, kb: KnowledgeBase) -> str:
     """Короткая сводка для игрового чата: помещается в одну-две строки."""
     goal = kb.label(plan.goal) or plan.goal
+    # Цель названа родовым словом («бревно»): сводка говорит о группе, а не о породе,
+    # которую планировщик взял как самую доступную.
+    named = groups.shown_as(plan.root, False)
+    if named:
+        title = groups.label(named) or goal
+        goal = title[:1].upper() + title[1:]
 
     if not plan.feasible:
         blocked = ", ".join(_inline(kb.label(item) or item) for item in plan.missing[:3])

@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
 from kb.graph import KnowledgeBase
 from resolver.lexical import Candidate
 from resolver.resolve import AMBIGUOUS, NOT_FOUND, Resolver
+from solver import groups
 from solver.campaign import Campaign, CampaignBuilder, GoalCandidate
 from solver.planner import Plan, Planner
 from solver.progression import ProgressReport, Progression, render_progress
@@ -574,6 +575,21 @@ class Pipeline:
             "candidates": [item.thing for item in resolution.candidates],
         }
 
+        if resolution.status == AMBIGUOUS and proposal.action in (PLAN_GOAL, EXECUTE_PLAN):
+            # «Добудь брёвен», «как получить доски»: варианты взаимозаменяемы, и вопрос
+            # «какое именно?» навязывал бы выбор, которого игра не требует. Целью становится
+            # группа; ответ называет её («любое бревно»), так что подстановка не молчаливая.
+            # Выдачи это не касается: «дай бревно» по-прежнему уточняется.
+            picked = self._any_of_group(resolution.candidates, inventory)
+            if picked is not None:
+                group, item = picked
+                stages["group_target"] = {"group": group, "item": item}
+                turn = self._decide(proposal.action, item, count, mode, inventory, stages,
+                                    memory=memory, position=position)
+                turn.explanation.insert(0, f"«{proposal.target}» — группа взаимозаменяемых "
+                                           f"предметов ({groups.label(group)}): подходит любой")
+                return turn
+
         if resolution.status == AMBIGUOUS:
             return Turn(
                 outcome=CLARIFY,
@@ -694,6 +710,42 @@ class Pipeline:
         vocabulary = self.resolver.index.vocabulary
         return any(stem(word) in vocabulary for word in tokenize(utterance)
                    if word not in STOPWORDS and word not in NUMERALS)
+
+    def _any_of_group(self, candidates: Sequence[Candidate],
+                      inventory: Optional[Dict[str, int]]) -> Optional[Tuple[str, str]]:
+        """Группа, которой принадлежат все варианты, и её самый доступный предмет.
+
+        Группа берётся только названная в `kb/groups.json` — то есть та, про которую
+        известно, что её предметы взаимозаменяемы в рецептах (доски, брёвна, шерсть).
+        Кирки и мечи группой не являются: там вопрос остаётся. Предмет — тот, что уже есть
+        у игрока, иначе самый дешёвый по оценке планировщика.
+        """
+        things = {candidate.thing for candidate in candidates}
+        stock = inventory or {}
+        for group in groups.named():
+            members = groups.members(group, self.kb)
+            if len(members) > 1 and things <= set(members):
+                owned = max(members, key=lambda item: (stock.get(item, 0), item))
+                if stock.get(owned, 0) > 0:
+                    return group, owned
+                return group, min(members, key=lambda item: (self.planner._item_cost(item), item))
+        return None
+
+    @staticmethod
+    def _as_group(plan: Plan, stages: Dict[str, Any]) -> Plan:
+        """План, корень которого помнит группу: вывод и исполнитель называют и берут любой
+        её предмет."""
+        target = stages.get("group_target")
+        if not target or plan.root.group:
+            return plan
+        return replace(plan, root=replace(plan.root, group=target["group"]))
+
+    def _goal_label(self, thing: str, stages: Dict[str, Any]) -> Optional[str]:
+        target = stages.get("group_target")
+        if target:
+            title = groups.label(target["group"]) or ""
+            return title[:1].upper() + title[1:]
+        return self.kb.label(thing)
 
     def _same_family(self, thing: str, generic: str) -> bool:
         """Название сущности содержит родовое слово запроса: «Еловое бревно» — «бревно»."""
@@ -819,8 +871,8 @@ class Pipeline:
             known = self.locator.known_sources(memory, position)
         context = Context(inventory=dict(inventory or {}), storage=storage, where=where,
                           known=known)
-        plan = executor.plan(verdict.target, verdict.count, context)
-        label = self.kb.label(verdict.target) or verdict.target
+        plan = self._as_group(executor.plan(verdict.target, verdict.count, context), stages)
+        label = self._goal_label(verdict.target, stages) or verdict.target
         actions = plan.actions()
         taken = [step for step in plan.taken() if not step.children]
         stages["planner"] = {"feasible": plan.feasible, "effort": plan.effort,
@@ -982,8 +1034,9 @@ class Pipeline:
             locator = self.locator
             storage, where = locator.storage(memory, position)
             known = locator.known_sources(memory, position)
-        plan = self.planner.plan(verdict.target, verdict.count, inventory,
-                                 storage=storage, where=where, known=known)
+        plan = self._as_group(self.planner.plan(verdict.target, verdict.count, inventory,
+                                                storage=storage, where=where, known=known),
+                              stages)
         stages["planner"] = {
             "feasible": plan.feasible,
             "steps": len(plan.actions()),
@@ -1012,7 +1065,7 @@ class Pipeline:
             outcome=ACT,
             action=PLAN_GOAL,
             target=verdict.target,
-            label=self.kb.label(verdict.target),
+            label=self._goal_label(verdict.target, stages),
             count=verdict.count,
             reason=None if plan.feasible else "Цель недостижима из текущего состояния.",
             explanation=explanation,
