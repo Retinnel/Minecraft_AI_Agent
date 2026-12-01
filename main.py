@@ -19,6 +19,7 @@ from api import quality
 from api import speech
 from api import profile
 from api import window
+from api import saves as world_saves
 from api import vision
 from api import memory
 from api import autopilot
@@ -60,6 +61,7 @@ app.include_router(quality.router)
 app.include_router(speech.router)
 app.include_router(profile.router)
 app.include_router(window.router)
+app.include_router(world_saves.router)
 app.include_router(memory.router)
 app.include_router(autopilot.router)
 app.include_router(companion.router)
@@ -123,6 +125,12 @@ async def compare_page():
 async def mini_page():
     """Страница окна ассистента поверх игры (desktop/window.py)."""
     return FileResponse(BASE_DIR / "static" / "mini.html")
+
+
+@app.get("/worlds")
+async def worlds_page():
+    """Администратор миров: сохранения Minecraft и вывод решателя по ним."""
+    return FileResponse(BASE_DIR / "static" / "worlds.html")
 
 
 @app.get("/quality")

@@ -1635,6 +1635,19 @@ async def player_chat_message(message: ChatMessage) -> GroqAdvice:
                             assistant_mode=session.mode, game=session.game,
                             explanation=list(verdict.explanation))
         return await _store_chat_result(result, text)
+    # Вопросы о сохранениях («мои миры», «в каком мире у меня есть алмазы») — администратор
+    # миров: факты из файлов игры и вывод решателя, без модели.
+    from api import saves as world_admin
+    if session.is_default_game and (world_admin.WORLDS_QUESTION.match(text)
+                                    or world_admin.WHERE_QUESTION.match(text)):
+        resolver = _assistant_pipeline().resolver
+        told_worlds = await asyncio.to_thread(world_admin.answer, text, None, resolver.resolve)
+        if told_worlds:
+            result = GroqAdvice(response=_clip(told_worlds), confidence=1.0, level="INFO",
+                                threats=[], source="rule", mode="chat", outcome="act",
+                                assistant_mode=session.mode, game=session.game,
+                                explanation=["администратор миров: сохранения прочитаны с диска"])
+            return await _store_chat_result(result, text)
     if why.is_why(text):
         told = session.last_why or {}
         result = GroqAdvice(response=_clip(why.render(session.last_why)), confidence=1.0,

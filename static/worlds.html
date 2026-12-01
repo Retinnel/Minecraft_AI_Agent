@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Миры — игровой ассистент</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: #11161d; --panel: #1a2230; --line: #2a3546; --text: #e6edf6; --muted: #8b9bb0;
+          --accent: #4ea8ff; --good: #45c76a; --ready: #ffcf5c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; }
+  header h1 { font-size: 21px; margin: 0; font-weight: 600; }
+  main { padding: 20px 28px 48px; max-width: 1400px; margin: 0 auto; }
+  .lead { color: var(--muted); max-width: 900px; margin: 0 0 18px; }
+  .advice { margin: 0 0 20px; padding: 14px 18px; border-radius: 14px; border: 1px solid rgba(75, 227, 168, .45);
+            background: rgba(75, 227, 168, .08); }
+  .advice b { color: #4be3a8; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .card.best { border-color: rgba(75, 227, 168, .6); }
+  .card h2 { margin: 0; font-size: 18px; font-weight: 650; text-transform: none; letter-spacing: 0; color: var(--text); }
+  .card h2::before { display: none; }
+  .meta { color: var(--muted); font-size: 13px; margin: 2px 0 10px; }
+  .summary { margin: 0 0 12px; }
+  .stage { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
+  .steps { display: flex; gap: 4px; flex: 1; }
+  .steps i { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .08); }
+  .steps i.on { background: linear-gradient(90deg, #5cc8ff, #4be3a8); }
+  .stage span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13.5px; }
+  .rows dt { color: var(--muted); }
+  .rows dd { margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chips span { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; }
+  .known { color: #4be3a8; font-size: 12.5px; }
+  .folders { color: var(--muted); font-size: 12.5px; margin-top: 22px; }
+  .empty { color: var(--muted); }
+</style>
+<link rel="stylesheet" href="/static/theme.css?v=3">
+</head>
+<body>
+<header>
+  <h1>Миры</h1>
+  <div id="topbar"></div>
+</header>
+<main>
+  <p class="lead">Сохранения Minecraft с этого компьютера. Факты прочитаны из файлов игры — инвентарь, счётчики,
+    достижения; ступень, следующий шаг и совет, куда вернуться, вывел решатель, не запуская игру.</p>
+  <div id="advice"></div>
+  <div class="grid" id="worlds"><div class="empty">загрузка…</div></div>
+  <div class="folders" id="folders"></div>
+</main>
+<script src="/frontend/js/topbar.js"></script>
+<script>
+const node = (id) => document.getElementById(id);
+const STAGES = 5;      // дерево, камень, железо, алмаз, незерит
+
+function el(tag, className, text) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (text !== undefined) item.textContent = text;
+  return item;
+}
+
+function row(list, title, value) {
+  if (value === null || value === undefined || value === "") return;
+  list.append(el("dt", "", title));
+  const cell = el("dd");
+  if (value instanceof Node) cell.append(value); else cell.textContent = value;
+  list.append(cell);
+}
+
+function chips(items) {
+  const box = el("div", "chips");
+  for (const item of items) box.append(el("span", "", item));
+  return box;
+}
+
+function minutes(total) {
+  if (!total) return null;
+  return total >= 60 ? Math.floor(total / 60) + " ч " + (total % 60) + " мин" : total + " мин";
+}
+
+function card(world, best) {
+  const box = el("div", "card" + (best ? " best" : ""));
+  box.append(el("h2", "", world.name));
+  box.append(el("div", "meta", [world.mode, world.difficulty, "день " + world.day,
+    world.played ? "играл " + world.played : null, world.version].filter(Boolean).join(" · ")));
+  box.append(el("p", "summary", world.summary));
+
+  if (world.mode !== "творческий") {
+    const stage = el("div", "stage");
+    const steps = el("div", "steps");
+    for (let i = 0; i < STAGES; i++) steps.append(el("i", i <= world.stage.rank ? "on" : ""));
+    stage.append(steps, el("span", "", world.stage.next
+      ? "до «" + world.stage.next + "»: " + (world.stage.feasible ? world.stage.steps + " шаг." : "пока недостижимо")
+      : "высшая ступень"));
+    box.append(stage);
+  }
+
+  const list = el("dl", "rows");
+  const p = world.player;
+  row(list, "игрок", [p.dimension, p.position ? "x " + p.position[0] + ", y " + p.position[1] + ", z " + p.position[2] : null,
+    p.health !== null ? "здоровье " + Math.round(p.health) : null, p.level ? "уровень " + p.level : null].filter(Boolean).join(" · "));
+  if (world.inventory.length) row(list, "с собой", chips(world.inventory.map((i) => i.label + " ×" + i.count)));
+  if (world.ready_now.length) row(list, "можно сделать", chips(world.ready_now));
+  if (world.story.length) row(list, "сюжет", world.story.join(" → "));
+  const s = world.stats;
+  row(list, "наиграно", [minutes(world.play_minutes), s.walked_km ? s.walked_km + " км пройдено" : null,
+    s.deaths ? "гибелей " + s.deaths : null].filter(Boolean).join(" · "));
+  if (s.mined.length) row(list, "добыто", s.mined.map((i) => i.label + " " + i.count).join(", ") + " — всего " + s.mined_total);
+  if (s.crafted.length) row(list, "скрафчено", s.crafted.map((i) => i.label + " " + i.count).join(", "));
+  if (s.killed.length) row(list, "побеждено", s.killed.map((i) => i.label + " " + i.count).join(", "));
+  if (s.killed_by.length) row(list, "погибал от", s.killed_by.map((i) => i.label + " " + i.count).join(", "));
+  const a = world.assistant || {};
+  if (a.known) {
+    const parts = [a.messages ? "реплик " + a.messages : null,
+      ...(a.memory || []).map((m) => m.kind + " " + m.count), a.campaign ? "кампания: " + a.campaign : null].filter(Boolean);
+    const known = el("span", "known", parts.length ? parts.join(" · ") : "мир открывался с ассистентом");
+    row(list, "ассистент помнит", known);
+  }
+  box.append(list);
+  return box;
+}
+
+async function load() {
+  let d;
+  try { d = await (await fetch("/api/saves/")).json(); }
+  catch (e) { node("worlds").innerHTML = '<div class="empty">Сервер не ответил.</div>'; return; }
+  node("worlds").textContent = "";
+  if (!d.worlds.length) { node("worlds").append(el("div", "empty", "Сохранений не найдено.")); }
+  if (d.recommend) {
+    const advice = el("div", "advice");
+    advice.append(el("b", "", "Куда вернуться: "), "«" + d.recommend.name + "» — " + d.recommend.reason + ".");
+    node("advice").append(advice);
+  }
+  for (const world of d.worlds) {
+    node("worlds").append(card(world, d.recommend && d.recommend.folder === world.folder && d.worlds.indexOf(world) ===
+      d.worlds.findIndex((w) => w.folder === d.recommend.folder)));
+  }
+  node("folders").textContent = "Папки сохранений: " + d.folders.join("; ");
+}
+load();
+</script>
+</body>
+</html>
