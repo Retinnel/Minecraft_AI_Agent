@@ -100,10 +100,11 @@ class Page:
             params["clip"] = {**rect, "scale": 1}
         data = (await self.send("Page.captureScreenshot", **params))["data"]
         target = OUT / f"{name}.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(base64.b64decode(data))
         await self.send("Emulation.setDeviceMetricsOverride", width=WIDTH, height=900,
                         deviceScaleFactor=SCALE, mobile=False)
-        print(f"снят {target.relative_to(ROOT)}")
+        print(f"снят {target}")
         return target
 
 
@@ -179,7 +180,27 @@ async def search(page: Page) -> None:
     await page.shoot("ui_search", selector="#log")
 
 
-SCENARIOS = {"chat": chat, "events": events, "tree": tree, "search": search}
+async def compare(page: Page) -> None:
+    """Для слайдов: та же реплика в модель без базы знаний и в гибрид."""
+    await reset(page, "compare")
+    await page.open("/compare")
+    for text in ["дай меч", "призови дракона края"]:
+        await page.js(f"ask({json.dumps(text, ensure_ascii=False)})")
+    await asyncio.sleep(1)
+    await page.shoot("slide_compare")
+
+
+async def quality(page: Page) -> None:
+    """Для слайдов: числа оценочного контура, модель не нужна."""
+    await page.open("/quality")
+    await asyncio.sleep(2)
+    await page.shoot("slide_quality")
+
+
+SCENARIOS = {"chat": chat, "events": events, "tree": tree, "search": search,
+             "compare": compare, "quality": quality}
+# Снимки для презентации, а не для записки: по умолчанию не снимаются.
+EXTRA = {"compare", "quality"}
 
 
 def launch_browser() -> tuple[subprocess.Popen, str]:
@@ -248,11 +269,15 @@ def main() -> int:
     parser.add_argument("names", nargs="*", help=f"какие снимки снять: {', '.join(SCENARIOS)}; "
                                                  f"по умолчанию все")
     parser.add_argument("--base", default="http://127.0.0.1:8000", help="адрес сервера")
+    parser.add_argument("--out", help="куда сохранить снимки (по умолчанию report/picture)")
     args = parser.parse_args()
+    global OUT
+    if args.out:
+        OUT = Path(args.out)
     unknown = [name for name in args.names if name not in SCENARIOS]
     if unknown:
         parser.error(f"нет таких снимков: {', '.join(unknown)}")
-    asyncio.run(run(args.names or list(SCENARIOS), args.base))
+    asyncio.run(run(args.names or [name for name in SCENARIOS if name not in EXTRA], args.base))
     return 0
 
 
