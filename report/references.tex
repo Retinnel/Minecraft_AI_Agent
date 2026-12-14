@@ -1,12 +1,98 @@
-% \sectioncentered*{Cписок использованных источников}
-% \addcontentsline{toc}{section}{Cписок использованных источников}
+% Список использованных источников — вручную, по образцам библиографического описания
+% ВАК Республики Беларусь («Об образцах оформления библиографического описания в списке
+% источников»): элементы разделяются « – », фамилия и инициалы через запятую в заголовке,
+% у пяти и более авторов — первые три и «[и др.]» / «[et al.]», «№» и «P.» в журналах,
+% «М.», «Мн.» вместо названий городов.
+%
+% Порядок — по первому упоминанию в тексте: нумерация в ссылках \cite{...} берётся из порядка
+% \bibitem здесь. Новый источник ставится туда, где он впервые упомянут, а не в конец.
+% Файл biblio/othercites.bib и стилевые файлы больше не используются.
 
-\nocite{*}   %вывод всего списка источников
 \urlstyle{rm}                               % ссылки URL обычным шрифтом
 \phantomsection\pagebreak% исправляет нумерацию в документе и исправляет гиперссылки в pdf
 
-% Зачем: Задает стиль библиографии
-\bibliographystyle{biblio/belarus-specific-utf8gost780u}
-%\bibliographystyle{biblio/gost71s2003}
-% Зачем: Печать списка литературы. База данных литературы - файл bibliography.bib
-\bibliography{biblio/othercites}
+\begin{thebibliography}{99}
+
+\bibitem{Ji2023}\foreignlanguage{english}{Survey of hallucination in natural language
+generation / Z.~Ji, N.~Lee, R.~Frieske [et~al.] // ACM Computing Surveys.~-- 2023.~--
+Vol.~55, \textnumero~12.~-- P.~1--38.}
+
+\bibitem{Garcez2023}\foreignlanguage{english}{d'Avila Garcez, A. Neurosymbolic AI: the 3rd
+wave / A.~d'Avila Garcez, L.~C.~Lamb // Artificial Intelligence Review.~-- 2023.~--
+Vol.~56, \textnumero~11.~-- P.~12387--12406.}
+
+\bibitem{Yannakakis2018}\foreignlanguage{english}{Yannakakis, G.~N. Artificial intelligence
+and games / G.~N.~Yannakakis, J.~Togelius.~-- Cham : Springer, 2018.~-- XXIII, 337~p.}
+
+\bibitem{Wang2024}\foreignlanguage{english}{Voyager: an open-ended embodied agent with
+large language models / G.~Wang, Y.~Xie, Y.~Jiang [et~al.] // Transactions on Machine
+Learning Research.~-- 2024.}
+
+\bibitem{Fan2022}\foreignlanguage{english}{MineDojo: building open-ended embodied agents
+with internet-scale knowledge / L.~Fan, G.~Wang, Y.~Jiang [et~al.] // Advances in Neural
+Information Processing Systems~35 : proc. of the 36th conf. (NeurIPS~2022).~--
+[S.~l.], 2022.}
+
+\bibitem{Fikes1971}\foreignlanguage{english}{Fikes, R.~E. STRIPS: a new approach to the
+application of theorem proving to problem solving / R.~E.~Fikes, N.~J.~Nilsson //
+Artificial Intelligence.~-- 1971.~-- Vol.~2, \textnumero~3--4.~-- P.~189--208.}
+
+\bibitem{Ghallab2004}\foreignlanguage{english}{Ghallab, M. Automated planning: theory and
+practice / M.~Ghallab, D.~Nau, P.~Traverso.~-- San Francisco : Morgan Kaufmann, 2004.~--
+635~p.}
+
+\bibitem{Russell2021}Рассел, С. Искусственный интеллект: современный подход / С.~Рассел,
+П.~Норвиг.~-- 4-е изд.~-- М. : Вильямс, 2021.~-- 1408~с.
+
+\bibitem{Jurafsky2024}\foreignlanguage{english}{Jurafsky, D. Speech and language processing
+/ D.~Jurafsky, J.~H.~Martin.~-- 3rd ed.~-- Stanford : Stanford Univ., 2024.~-- 636~p.}
+
+\bibitem{Sheth2023}\foreignlanguage{english}{Sheth, A. Neurosymbolic artificial intelligence
+(why, what, and how) / A.~Sheth, K.~Roy, M.~Gaur // IEEE Intelligent Systems.~-- 2023.~--
+Vol.~38, \textnumero~3.~-- P.~56--62.}
+
+\bibitem{Kautz2022}\foreignlanguage{english}{Kautz, H. The third AI summer: AAAI Robert
+S.~Engelmore memorial lecture / H.~Kautz // AI Magazine.~-- 2022.~-- Vol.~43,
+\textnumero~1.~-- P.~105--125.}
+
+\bibitem{Lewis2020}\foreignlanguage{english}{Retrieval-augmented generation for
+knowledge-intensive NLP tasks / P.~Lewis, E.~Perez, A.~Piktus [et~al.] // Advances in
+Neural Information Processing Systems~33 : proc. of the 34th conf. (NeurIPS~2020).~--
+[S.~l.], 2020.~-- P.~9459--9474.}
+
+\bibitem{Pan2024}\foreignlanguage{english}{Unifying large language models and knowledge
+graphs: a roadmap / S.~Pan, L.~Luo, Y.~Wang [et~al.] // IEEE Transactions on Knowledge and
+Data Engineering.~-- 2024.~-- Vol.~36, \textnumero~7.~-- P.~3580--3599.}
+
+\bibitem{WangL2024}\foreignlanguage{english}{A survey on large language model based
+autonomous agents / L.~Wang, C.~Ma, X.~Feng [et~al.] // Frontiers of Computer Science.~--
+2024.~-- Vol.~18, \textnumero~6.~-- Art.~186345.}
+
+\bibitem{Guss2019}\foreignlanguage{english}{MineRL: a large-scale dataset of Minecraft
+demonstrations / W.~H.~Guss, B.~Houghton, N.~Topin [et~al.] // Proceedings of the 28th
+International Joint Conference on Artificial Intelligence (IJCAI~2019).~-- [S.~l.],
+2019.~-- P.~2442--2448.}
+
+\bibitem{Giarratano2006}Джарратано, Дж. Экспертные системы: принципы разработки и
+программирование / Дж.~Джарратано, Г.~Райли.~-- 4-е изд.~-- М. : Вильямс, 2006.~--
+1152~с.
+
+\bibitem{Golenkov2021}Голенков, В. В. Открытая технология онтологического проектирования,
+производства и эксплуатации семантически совместимых гибридных интеллектуальных
+компьютерных систем / В.~В.~Голенков, Н.~А.~Гулякина, Д.~В.~Шункевич.~-- Мн. : Бестпринт,
+2021.~-- 690~с.
+
+\bibitem{Antoniou2012}\foreignlanguage{english}{A semantic web primer / G.~Antoniou,
+P.~Groth, F.~van Harmelen, R.~Hoekstra.~-- 3rd ed.~-- Cambridge (Mass.) : MIT Press,
+2012.~-- 288~p.}
+
+\bibitem{Hogan2021}\foreignlanguage{english}{Knowledge graphs / A.~Hogan, E.~Blomqvist,
+M.~Cochez [et~al.] // ACM Computing Surveys.~-- 2021.~-- Vol.~54, \textnumero~4.~--
+P.~71:1--71:37.}
+
+\bibitem{Greshake2023}\foreignlanguage{english}{Not what you've signed up for: compromising
+real-world LLM-integrated applications with indirect prompt injection / K.~Greshake,
+S.~Abdelnabi, S.~Mishra [et~al.] // Proceedings of the 16th ACM Workshop on Artificial
+Intelligence and Security (AISec~'23).~-- New York : ACM, 2023.~-- P.~79--90.}
+
+\end{thebibliography}

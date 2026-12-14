@@ -2,8 +2,8 @@
 # Сборка пояснительной записки.
 #
 # Три прогона pdflatex нужны из-за содержания и ссылок: первый собирает документ,
-# bibtex формирует список источников, оставшиеся два проставляют номера страниц
-# и ссылки на литературу.
+# оставшиеся два проставляют номера страниц и ссылки на литературу. Список источников
+# записан вручную в references.tex (по образцам ВАК), bibtex не нужен.
 #
 #   sh build.sh
 #
@@ -17,7 +17,6 @@ MAIN=cource/cource_report.tex
 JOB=cource_report
 
 pdflatex -interaction=nonstopmode "$MAIN" > /dev/null
-bibtex "$JOB" > /dev/null || true
 pdflatex -interaction=nonstopmode "$MAIN" > /dev/null
 pdflatex -interaction=nonstopmode "$MAIN" > "$JOB.build.log" 2>&1
 
