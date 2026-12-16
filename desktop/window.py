@@ -142,6 +142,9 @@ def main() -> int:
     parser.add_argument("--no-top", action="store_true", help="не держать окно поверх остальных")
     parser.add_argument("--hotkey", default=DEFAULT_HOTKEY,
                         help="глобальная клавиша «говорю»: F8, ctrl+alt+a; пусто — без клавиши")
+    parser.add_argument("--recordable", action="store_true",
+                        help="оставить окно видимым для записи экрана (для съёмки ролика); "
+                             "окно тогда попадает и в кадр, который разбирает ассистент")
     args = parser.parse_args()
 
     if not server_alive(args.url):
@@ -156,7 +159,8 @@ def main() -> int:
         return 0
     window = webview.create_window("Игровой ассистент", url, width=WIDTH, height=HEIGHT,
                                    on_top=not args.no_top, min_size=(320, 360))
-    window.events.shown += lambda: hide_from_capture(window)
+    if not args.recordable:
+        window.events.shown += lambda: hide_from_capture(window)
     if args.hotkey:
         # Нажатие передаётся странице: запись и распознавание — её дело.
         heard = listen_hotkey(args.hotkey, lambda: window.evaluate_js("hotkeyTalk()"))
