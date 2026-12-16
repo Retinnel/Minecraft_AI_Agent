@@ -1,9 +1,11 @@
 """Короткая версия презентации под защиту на 8 минут.
 
 Полная презентация (15 слайдов) собирается `build_presentation.js`. На защите времени
-восемь минут и вживую ничего не показывается: сначала слайды, затем ролик. Этот скрипт
-переставляет слайды готового файла и скрывает лишние — они остаются в конце файла и
-открываются на вопросах. Вставленные вручную снимки и ролик при этом сохраняются.
+восемь минут и вживую ничего не показывается: сначала вся презентация, затем ролик. Этот
+скрипт переставляет слайды готового файла и скрывает лишние — они остаются в конце файла
+и открываются на вопросах; убирает плашки «Докладчик N», нижнюю подпись слайдов и лишние
+строки титула, вписывает второго автора и ставит снимки из `assets/shot_*.png` на место
+рамок «Нужен снимок». Вставленные вручную снимки и ролик при этом сохраняются.
 
 Слайды находятся по заголовкам, поэтому скрипт можно запускать повторно:
     .venv/Scripts/python.exe docs/defense/shorten_presentation.py
@@ -16,8 +18,17 @@ import sys
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.util import Emu, Inches
 
 DECK = Path(__file__).resolve().parent / "presentation.pptx"
+ASSETS = Path(__file__).resolve().parent / "assets"
+SECOND_AUTHOR = "И. А. Бачило"
+# Снимки на место рамок «Нужен снимок»: слайд → файлы по порядку рамок слева направо.
+SHOTS = {
+    "Задача": ["shot_chat.png"],
+    "Ассистент действует в мире сам": ["shot_memory.png", "shot_autopilot.png",
+                                       "shot_helper.png"],
+}
 
 # Порядок показа: заголовок слайда, отведённое время и что сказать сверх заметки.
 SHOWN = [
@@ -36,15 +47,20 @@ SHOWN = [
     ("Слабая модель — та же гарантия", "4:15–4:40",
      "Одной фразой о проверке: три уровня тестов, больше 900 автотестов, каждое сравнение — "
      "три прогона."),
-    ("Демонстрация", "4:40–7:25",
+    ("Нейросеть понимает, правила решают", "4:40–5:00",
+     "После этого слайда — ролик."),
+    ("Демонстрация", "5:00–7:45",
      "Ролик 2:45, без звука, комментарий голосом. Докладчик 1: живая речь и уточнение; "
      "отказ по правилу; план от инвентаря; сравнение с той же моделью без базы знаний — "
      "счётчик слева растёт, справа ноль. Докладчик 2: помощник исполняет план решателя. "
      "Если ролик не запустился — пройти по списку справа словами, 40 секунд."),
-    ("Нейросеть понимает, правила решают", "7:25–7:45", None),
 ]
 # Заметка и рамка слайда с показом писались под показ вживую; теперь показ — это ролик.
-REPLACED_NOTES = {"Демонстрация": "Оба. Вживую ничего не показывается: идёт ролик."}
+REPLACED_NOTES = {
+    "Демонстрация": "Оба. Вживую ничего не показывается: ролик идёт после презентации.",
+    "Нейросеть понимает, правила решают":
+        "Докладчик 1 — Р. Д. Давыдов. Итог одной фразой и три числа. Дальше — ролик.",
+}
 REPLACED_TEXT = {"Ролик показа 3–4 минуты": "Нужен ролик\nРолик показа 2:45 — вставить поверх рамки: «Вставка → Видео», запуск по щелчку"}
 TIMING = re.compile(r"^\[\d+:\d\d–\d+:\d\d\][^\n]*\n?")
 EXTRA = "Дополнительно: "
@@ -55,6 +71,59 @@ def title_of(slide) -> str:
         if shape.has_text_frame and shape.text_frame.text.strip():
             return shape.text_frame.text.strip().splitlines()[0]
     return ""
+
+
+def drop(shape) -> None:
+    shape._element.getparent().remove(shape._element)
+
+
+def clean(deck) -> None:
+    """Плашки докладчиков, нижняя подпись слайдов, лишние строки титула, второй автор."""
+    for layout in deck.slide_layouts:
+        for shape in list(layout.shapes):
+            if shape.has_text_frame and "БГУИР" in shape.text_frame.text:
+                drop(shape)
+    for slide in deck.slides:
+        for shape in list(slide.shapes):
+            if shape.name in ("speaker chip", "speaker label"):
+                drop(shape)
+            elif shape.name == "authors":
+                for paragraph in shape.text_frame.paragraphs[1:]:
+                    paragraph._p.getparent().remove(paragraph._p)
+                first = shape.text_frame.paragraphs[0]
+                if first.runs and "[ФИО одногруппника]" in first.runs[0].text:
+                    first.runs[0].text = first.runs[0].text.replace(
+                        "[ФИО одногруппника]", SECOND_AUTHOR)
+        notes = slide.notes_slide.notes_text_frame
+        if "[ФИО одногруппника]" in notes.text:
+            notes.text = notes.text.replace("[ФИО одногруппника]", SECOND_AUTHOR)
+
+
+def place_shots(slides) -> None:
+    """Снимок вписывается в рамку целиком и встаёт по её центру; рамка убирается."""
+    for title, files in SHOTS.items():
+        slide = slides[title]
+        frames = sorted((s for s in slide.shapes if s.name == "placeholder frame"),
+                        key=lambda s: s.left)
+        if not frames:
+            continue                                  # снимки уже стоят
+        if title == "Задача":                         # снимок чата — широкая полоса
+            for shape in slide.shapes:
+                if shape.name == "bullets":
+                    shape.width, shape.height = Inches(9.0), Inches(1.75)
+            frames[0].left, frames[0].top = Inches(0.5), Inches(3.2)
+            frames[0].width, frames[0].height = Inches(9.0), Inches(1.9)
+        for frame, name in zip(frames, files):
+            picture = slide.shapes.add_picture(str(ASSETS / name), 0, 0)
+            scale = min(frame.width / picture.width, frame.height / picture.height)
+            picture.width = Emu(int(picture.width * scale))
+            picture.height = Emu(int(picture.height * scale))
+            picture.left = frame.left + (frame.width - picture.width) // 2
+            picture.top = frame.top + (frame.height - picture.height) // 2
+            picture.name = "shot " + name
+        for shape in list(slide.shapes):
+            if shape.name.startswith("placeholder "):
+                drop(shape)
 
 
 def main() -> int:
@@ -99,6 +168,8 @@ def main() -> int:
         frame.text = f"[{timing}]\n{text}" + (f"\n{EXTRA}{extra}" if extra else "")
     for slide in hidden:
         slide._element.set("show", "0")          # скрыт в показе, виден в редакторе
+    clean(deck)
+    place_shots(slides)
 
     deck.save(str(DECK))
     print("В показе:", len(SHOWN), "слайдов; скрыто для вопросов:",
