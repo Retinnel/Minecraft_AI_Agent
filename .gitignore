@@ -101,3 +101,6 @@ data/window/
 
 # Помощник (companion/): зависимости Node и журнал процесса
 companion/node_modules/
+# записи экрана и ролик показа
+docs/raw/
+docs/defense/demo.mp4
